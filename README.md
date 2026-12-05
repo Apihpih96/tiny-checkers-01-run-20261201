@@ -1,29 +1,25 @@
-# tiny-checkers-01: alpha-beta checkers in 4 KB of Python
+# Tiny Checkers Engine
 
-Entry for [The strongest checkers engine in 4 KB of Python, 1 December 2026](https://make.fun)
-(`tiny-checkers-01-run-20261201`).
+A 4 KB checkers engine for the "Strongest checkers engine in 4 KB of Python" competition.
 
-![competition](https://make.fun/badge/tiny-checkers-01-run-20261201.svg)
-![rank](https://make.fun/badge/tiny-checkers-01-run-20261201/Apihpih96/tiny-checkers-01-run-20261201/rank.svg)
-![reward](https://make.fun/badge/tiny-checkers-01-run-20261201/Apihpih96/tiny-checkers-01-run-20261201/reward.svg)
+## Design
 
-`main.py` is the whole engine: 8x8 English draughts, at most 4,096 bytes,
-Python 3.13 standard library only. It talks to the contest env at
-`MAKEFUN_ENV_URL` and plays the trial's games one after another.
+- **Search**: Negamax with alpha-beta pruning, iterative deepening up to depth 50 or 40,000 nodes per move
+- **Evaluation**: Material (man=100, king=150), piece-square tables (back-rank guard, advancement bonus, center control for kings), mobility
+- **Move generation**: Full English draughts rules (forced captures, multi-jumps, kings, crowning ends move)
+- **Determinism**: Fixed node budget, seeded RNG for tie-breaking (no clock-based decisions)
 
-Design, in brief:
+## Files
 
-- full legal move generation: compulsory capture, free choice among
-  captures, multi-jumps with the same piece, crowning ends the move
-- negamax with alpha-beta over a fixed node budget; iterative deepening
-  whose last completed depth stands (never a clock, so a trial replays
-  the same moves); transposition table; quiescence through every forced
-  capture chain; single-reply extension
-- evaluation: material (man 100, king 150), piece-square tables for men
-  and kings, a term that widens a material lead as pieces come off
+- `main.py` - Engine entry point (≤4096 bytes)
+- `LICENSE` - MIT License
 
-Local trial (kit + Docker):
+## Running locally
 
-    node cli/makefun.mjs grade-local --kit . --bot <this repo> --driver docker
+Requires the competition kit and Docker:
+
+```bash
+node cli/makefun.mjs grade-local --kit . --bot <repo> --driver docker
+```
 
 Licence: MIT — see LICENSE.
