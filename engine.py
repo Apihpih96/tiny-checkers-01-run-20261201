@@ -1,386 +1,318 @@
 #!/usr/bin/env python3
 """
-Tiny Checkers Engine - 4KB entry for make.fun competition
-Full legal move generation, negamax with alpha-beta, iterative deepening
+Checkers engine for tiny-checkers-01-run-20261201
+Full-featured development version, to be minified to main.py
 """
 
 import json
 import os
 import sys
-import urllib.request
 import urllib.error
+import urllib.request
 
-# Constants
+# Environment
 ENV_URL = os.environ.get("MAKEFUN_ENV_URL") or sys.exit("MAKEFUN_ENV_URL not set")
+
+# Square mapping: 32 dark squares in rank-file order from Black's side
+# a1 c1 e1 g1 b2 d2 f2 h2 a3 c3 e3 g3 b4 d4 f4 h4 a5 c5 e5 g5 b6 d6 f6 h6 a7 c7 e7 g7 b8 d8 f8 h8
 FILES = "abcdefgh"
-SEED = int(os.environ.get("MAKEFUN_TRIAL_SEED", "0"))
-
-# Deterministic RNG for tie-breaking
-def rng():
-    global SEED
-    SEED = (SEED * 1103515245 + 12345) & 0x7fffffff
-    return SEED
-
-# Board: 32 squares, index 0-31 maps to a1,c1,e1,g1,b2,d2,f2,h2,a3...
-# Square index -> (file, rank)
-SQ_FILE = [(i % 4) * 2 + (i // 4) % 2 for i in range(32)]
-SQ_RANK = [i // 4 for i in range(32)]
-
-# Step and jump tables: [sq][dir] -> target_sq or -1
-# dirs: 0=up-left, 1=up-right, 2=down-left, 3=down-right
-STEP = [[-1]*4 for _ in range(32)]
-JUMP = [[-1]*4 for _ in range(32)]
-for sq in range(32):
-    r, f = SQ_RANK[sq], SQ_FILE[sq]
-    for d, (dr, df) in enumerate((-1,-1),(-1,1),(1,-1),(1,1)):
-        r1, f1 = r + dr, f + df
-        if 0 <= r1 < 8 and 0 <= f1 < 8:
-            STEP[sq][d] = r1 * 4 + (f1 >> 1)
-            r2, f2 = r1 + dr, f1 + df
-            if 0 <= r2 < 8 and 0 <= f2 < 8:
-                JUMP[sq][d] = r2 * 4 + (f2 >> 1)
-
-# Direction ranges for pieces
-# Black man: dirs 0,1 (forward); White man: dirs 2,3; King: all 4
-DIR_FIRST = lambda p: 0 if p & 2 else (0 if p == 1 else 2)  # king=3, b_man=1, w_man=2
-DIR_LAST  = lambda p: 3 if p & 2 else (1 if p == 1 else 3)
-
-# Crown rank
-CROWN_RANK = {1: 7, 2: 0}  # black promotes at rank 7, white at rank 0
-
-# Piece-square tables (material: man=100, king=130)
-# From Black's perspective, mirrored for White
-PST_MAN = [
-    0,  0,  0,  0,   # rank 1
-    4,  4,  4,  4,   # rank 2
-    8,  8,  8,  8,   # rank 3
-    12, 12, 12, 12,  # rank 4
-    16, 16, 16, 16,  # rank 5
-    20, 20, 20, 20,  # rank 6
-    24, 24, 24, 24,  # rank 7
-    28, 28, 28, 28,  # rank 8 (crowned)
+SQUARES = [
+    "a1","c1","e1","g1","b2","d2","f2","h2",
+    "a3","c3","e3","g3","b4","d4","f4","h4",
+    "a5","c5","e5","g5","b6","d6","f6","h6",
+    "a7","c7","e7","g7","b8","d8","f8","h8"
 ]
-PST_KING = [
-    6,  6,  6,  6,
-    8,  8,  8,  8,
-    10, 10, 10, 10,
-    12, 12, 12, 12,
-    14, 14, 14, 14,
-    16, 16, 16, 16,
-    18, 18, 18, 18,
-    20, 20, 20, 20,
-]
+SQ_IDX = {s:i for i,s in enumerate(SQUARES)}
 
-# Back rank guard squares (a1,c1,e1,g1 for Black; h8,f8,d8,b8 for White)
-BACK_RANK = {1: {0,2,4,6}, 2: {25,27,29,31}}
+# Directions: (df, dr) for Black forward = +rank, White forward = -rank
+# On dark squares only: Black man: up-left (-1,+1), up-right (+1,+1)
+# White man: down-left (-1,-1), down-right (+1,-1)
+# King: all 4 diagonals
+DIRS_B = [(-1,1),(1,1)]      # Black man
+DIRS_W = [(-1,-1),(1,-1)]    # White man
+DIRS_K = [(-1,1),(1,1),(-1,-1),(1,-1)]  # King
 
-# Position encoding: 32 chars (pieces) + side + quiet_plies
-# Piece chars: . b B w W
-PIECE_CHAR = ['.', 'b', 'B', '.', 'w', 'W']
-CHAR_PIECE = {'.': 0, 'b': 1, 'B': 3, 'w': 2, 'W': 4}
+# Precompute neighbors for each square and piece type
+# neighbor[sq][dir] = target_sq or -1
+# jump[sq][dir] = (mid_sq, land_sq) or (-1,-1)
+NEIGH_B = [[-1]*2 for _ in range(32)]
+NEIGH_W = [[-1]*2 for _ in range(32)]
+NEIGH_K = [[-1]*4 for _ in range(32)]
+JUMP_B  = [[(-1,-1)]*2 for _ in range(32)]
+JUMP_W  = [[(-1,-1)]*2 for _ in range(32)]
+JUMP_K  = [[(-1,-1)]*4 for _ in range(32)]
 
-def parse_position(text):
-    """Parse position string into board array, side, quiet."""
-    parts = text.split()
-    squares, side_char, quiet = parts[0], parts[1], int(parts[2])
-    board = [CHAR_PIECE[ch] for ch in squares]
-    side = 1 if side_char == 'b' else 2
-    return board, side, quiet
+def rc_of(sq):
+    """Return (file_idx, rank) for square name like 'c3'."""
+    f = FILES.index(sq[0])
+    r = int(sq[1]) - 1
+    return f, r
 
-def position_text(board, side, quiet):
-    """Encode position back to string."""
-    return ''.join(PIECE_CHAR[p] for p in board) + f' {"b" if side==1 else "w"} {quiet}'
+def sq_of(f, r):
+    """Return square name from file_idx (0-7) and rank (0-7), or None if not dark."""
+    if 0 <= f < 8 and 0 <= r < 8 and (f + r) % 2 == 1:
+        return FILES[f] + str(r + 1)
+    return None
 
-def square_name(sq):
-    return FILES[SQ_FILE[sq]] + str(SQ_RANK[sq] + 1)
+# Build move tables
+for i, sq in enumerate(SQUARES):
+    f, r = rc_of(sq)
+    # Black man
+    for d, (df, dr) in enumerate(DIRS_B):
+        nf, nr = f + df, r + dr
+        ns = sq_of(nf, nr)
+        NEIGH_B[i][d] = SQ_IDX[ns] if ns else -1
+        # Jump
+        mf, mr = f + 2*df, r + 2*dr
+        ms = sq_of(mf, mr)
+        lf, lr = f + 3*df, r + 3*dr  # landing
+        ls = sq_of(lf, lr)
+        if ms and ls:
+            JUMP_B[i][d] = (SQ_IDX[ms], SQ_IDX[ls])
+    # White man
+    for d, (df, dr) in enumerate(DIRS_W):
+        nf, nr = f + df, r + dr
+        ns = sq_of(nf, nr)
+        NEIGH_W[i][d] = SQ_IDX[ns] if ns else -1
+        mf, mr = f + 2*df, r + 2*dr
+        ms = sq_of(mf, mr)
+        lf, lr = f + 3*df, r + 3*dr
+        ls = sq_of(lf, lr)
+        if ms and ls:
+            JUMP_W[i][d] = (SQ_IDX[ms], SQ_IDX[ls])
+    # King
+    for d, (df, dr) in enumerate(DIRS_K):
+        nf, nr = f + df, r + dr
+        ns = sq_of(nf, nr)
+        NEIGH_K[i][d] = SQ_IDX[ns] if ns else -1
+        mf, mr = f + 2*df, r + 2*dr
+        ms = sq_of(mf, mr)
+        lf, lr = f + 3*df, r + 3*dr
+        ls = sq_of(lf, lr)
+        if ms and ls:
+            JUMP_K[i][d] = (SQ_IDX[ms], SQ_IDX[ls])
 
-def move_to_str(path):
-    return ''.join(square_name(sq) for sq in path)
+# Promotion ranks
+PROM_B = {i for i, s in enumerate(SQUARES) if s[1] == '8'}
+PROM_W = {i for i, s in enumerate(SQUARES) if s[1] == '1'}
 
-# Move generation
-def gen_captures(board, side, sq, path, captures, start_sq):
-    """Recursively generate all multi-captures from sq."""
-    piece = board[sq]
-    is_king = piece & 2
-    made_capture = False
+# Piece values
+MAN_VAL = 100
+KING_VAL = 130
 
-    for d in range(DIR_FIRST(piece), DIR_LAST(piece) + 1):
-        mid = STEP[sq][d]
-        land = JUMP[sq][d]
-        if mid == -1 or land == -1:
-            continue
-        mid_piece = board[mid]
-        if mid_piece == 0 or (mid_piece & 1) == (side & 1):  # same color check
-            continue
-        if board[land] != 0:
-            continue
+# Positional bonuses: advancement for men, center control, back rank guard
+# Rank bonuses for men (indexed by rank 0-7)
+RANK_BONUS_B = [0, 2, 4, 6, 8, 10, 12, 0]  # Black: higher rank = better, 0 at promotion (becomes king)
+RANK_BONUS_W = [0, 12, 10, 8, 6, 4, 2, 0]  # White: lower rank = better
+# King centralization
+KING_CENTER = [0]*32
+for i, s in enumerate(SQUARES):
+    f, r = rc_of(s)
+    # Center squares (d4, e4, d5, e5 area) get bonus
+    dist = abs(f - 3.5) + abs(r - 3.5)
+    KING_CENTER[i] = max(0, 6 - int(dist))
+# Back rank guard (keep men on back rank to prevent opponent kings)
+BACK_RANK_B = {i for i, s in enumerate(SQUARES) if s[1] == '1'}
+BACK_RANK_W = {i for i, s in enumerate(SQUARES) if s[1] == '8'}
+BACK_GUARD = 4
 
-        made_capture = True
-        # Make capture
-        board[sq] = 0
-        board[mid] = 0
-        board[land] = piece
+def parse_pos(pos_str):
+    """Parse position string into board array, side to move, no_capture_plies."""
+    parts = pos_str.split()
+    board_str = parts[0]
+    side = parts[1]  # 'b' or 'w'
+    no_cap = int(parts[2]) if len(parts) > 2 else 0
+    board = [c for c in board_str]
+    return board, side, no_cap
 
-        # Check for promotion
-        promoted = False
-        if not is_king and SQ_RANK[land] == CROWN_RANK[side]:
-            board[land] = piece | 2
-            promoted = True
+def board_to_str(board):
+    return ''.join(board)
 
-        path.append(land)
-        gen_captures(board, side, land, path, captures, start_sq)
-        path.pop()
-
-        # Undo
-        board[land] = piece if not promoted else piece & 1
-        board[mid] = mid_piece
-        board[sq] = piece
-
-    if not made_capture and len(path) > 1:
-        captures.append(path[:])
-
-def generate_moves(board, side):
-    """Generate all legal moves for side. Returns list of move paths."""
+def gen_moves(board, side):
+    """Generate all legal moves for side. Returns list of (move_str, new_board, is_capture, captures_made).
+    Move format: squares in sequence, e.g., 'c3d4' or 'a3c5e7'.
+    Captures are compulsory."""
+    moves = []
     captures = []
-    quiet_moves = []
 
-    # Check for captures first (compulsory)
-    for sq in range(32):
-        piece = board[sq]
-        if piece == 0 or (piece & 1) != (side & 1):
+    if side == 'b':
+        my_man, my_king = 'b', 'B'
+        opp_man, opp_king = 'w', 'W'
+        NEIGH = NEIGH_B
+        JUMP = JUMP_B
+        PROM = PROM_B
+    else:
+        my_man, my_king = 'w', 'W'
+        opp_man, opp_king = 'b', 'B'
+        NEIGH = NEIGH_W
+        JUMP = JUMP_W
+        PROM = PROM_W
+
+    # First pass: find all captures
+    for sq, piece in enumerate(board):
+        if piece not in (my_man, my_king):
             continue
-        path = [sq]
-        gen_captures(board, side, sq, path, captures, sq)
+        is_king = piece == my_king
+        dirs = 4 if is_king else 2
+        jump_table = JUMP_K if is_king else JUMP
+        for d in range(dirs):
+            mid, land = jump_table[sq][d]
+            if mid == -1:
+                continue
+            if board[mid] in (opp_man, opp_king) and board[land] == '.':
+                # Found a capture, do recursive search for multi-jumps
+                def dfs_multi(cur_sq, cur_board, path, captured):
+                    new_captures = []
+                    moved = False
+                    jt = JUMP_K if (cur_board[cur_sq] == my_king or (cur_board[cur_sq] == my_man and cur_sq in PROM)) else JUMP
+                    # Note: promotion during capture sequence ends the move
+                    # But if we just promoted, we can't continue jumping
+                    if cur_board[cur_sq] == my_man and cur_sq in PROM:
+                        # Just promoted, can't continue
+                        move_str = ''.join(SQUARES[s] for s in path)
+                        new_captures.append((move_str, cur_board[:], True, captured))
+                        return new_captures
+                    for nd in range(4 if is_king else 2):
+                        mid2, land2 = jt[cur_sq][nd]
+                        if mid2 == -1:
+                            continue
+                        if cur_board[mid2] in (opp_man, opp_king) and cur_board[land2] == '.':
+                            moved = True
+                            nb = cur_board[:]
+                            nb[cur_sq] = '.'
+                            nb[mid2] = '.'
+                            # Check promotion on landing
+                            promoted = False
+                            if nb[land2] == my_man and land2 in PROM:
+                                nb[land2] = my_king
+                                promoted = True
+                            else:
+                                nb[land2] = cur_board[cur_sq]
+                            new_captures.extend(dfs_multi(land2, nb, path + [land2], captured + 1))
+                    if not moved:
+                        move_str = ''.join(SQUARES[s] for s in path)
+                        new_captures.append((move_str, cur_board[:], True, captured))
+                    return new_captures
+
+                nb = board[:]
+                nb[sq] = '.'
+                nb[mid] = '.'
+                promoted = False
+                if land in PROM and nb[land] == my_man:
+                    nb[land] = my_king
+                    promoted = True
+                else:
+                    nb[land] = piece
+                if promoted:
+                    move_str = SQUARES[sq] + SQUARES[land]
+                    captures.append((move_str, nb, True, 1))
+                else:
+                    captures.extend(dfs_multi(land, nb, [sq, land], 1))
 
     if captures:
         return captures
 
-    # Quiet moves (steps)
-    for sq in range(32):
-        piece = board[sq]
-        if piece == 0 or (piece & 1) != (side & 1):
+    # No captures: generate quiet moves
+    for sq, piece in enumerate(board):
+        if piece not in (my_man, my_king):
             continue
-        is_king = piece & 2
-        for d in range(DIR_FIRST(piece), DIR_LAST(piece) + 1):
-            land = STEP[sq][d]
-            if land != -1 and board[land] == 0:
-                # Check promotion
-                new_piece = piece
-                if not is_king and SQ_RANK[land] == CROWN_RANK[side]:
-                    new_piece = piece | 2
-                quiet_moves.append([sq, land, new_piece])
+        is_king = piece == my_king
+        dirs = 4 if is_king else 2
+        neigh_table = NEIGH_K if is_king else NEIGH
+        for d in range(dirs):
+            target = neigh_table[sq][d]
+            if target != -1 and board[target] == '.':
+                nb = board[:]
+                nb[sq] = '.'
+                promoted = False
+                if target in PROM and piece == my_man:
+                    nb[target] = my_king
+                    promoted = True
+                else:
+                    nb[target] = piece
+                move_str = SQUARES[sq] + SQUARES[target]
+                moves.append((move_str, nb, False, 0))
+    return moves
 
-    return quiet_moves
-
-# Evaluation
 def evaluate(board, side):
-    """Static evaluation from side's perspective."""
+    """Evaluate position from side's perspective. Positive = good for side."""
     score = 0
-    my_men = my_kings = opp_men = opp_kings = 0
-    my_back = opp_back = 0
+    opp = 'w' if side == 'b' else 'b'
+    my_man, my_king = ('b', 'B') if side == 'b' else ('w', 'W')
+    opp_man, opp_king = ('w', 'W') if side == 'b' else ('b', 'B')
+    RANK_BONUS = RANK_BONUS_B if side == 'b' else RANK_BONUS_W
+    BACK_RANK = BACK_RANK_B if side == 'b' else BACK_RANK_W
 
-    for sq in range(32):
-        piece = board[sq]
-        if piece == 0:
+    for i, piece in enumerate(board):
+        if piece == '.':
             continue
-        color = piece & 1
-        is_king = piece & 2
-        rank = SQ_RANK[sq]
-
-        if color == (side & 1):
-            if is_king:
-                my_kings += 1
-                score += 130 + PST_KING[sq]
-            else:
-                my_men += 1
-                score += 100 + PST_MAN[sq]
-                if sq in BACK_RANK[side]:
-                    my_back += 1
-        else:
-            if is_king:
-                opp_kings += 1
-                score -= 130 + PST_KING[31 - sq]  # mirror for opponent
-            else:
-                opp_men += 1
-                score -= 100 + PST_MAN[31 - sq]
-                if sq in BACK_RANK[3 - side]:
-                    opp_back += 1
-
-    # Back rank guard bonus
-    score += (my_back - opp_back) * 10
-
-    # Mobility (approximate)
-    my_moves = len(generate_moves(board, side))
-    opp_moves = len(generate_moves(board, 3 - side))
-    score += (my_moves - opp_moves) * 2
-
-    # Endgame: encourage advancement when ahead
-    if my_men + my_kings > opp_men + opp_kings:
-        for sq in range(32):
-            piece = board[sq]
-            if piece == 1:  # black man
-                score += SQ_RANK[sq] * 2
-            elif piece == 2:  # white man
-                score += (7 - SQ_RANK[sq]) * 2
-
+        r = i // 4
+        if piece == my_man:
+            score += MAN_VAL + RANK_BONUS[r]
+            if i in BACK_RANK:
+                score += BACK_GUARD
+        elif piece == my_king:
+            score += KING_VAL + KING_CENTER[i]
+        elif piece == opp_man:
+            score -= MAN_VAL + (RANK_BONUS_W[r] if side == 'b' else RANK_BONUS_B[r])
+            if i in (BACK_RANK_W if side == 'b' else BACK_RANK_B):
+                score -= BACK_GUARD
+        elif piece == opp_king:
+            score -= KING_VAL + KING_CENTER[i]
     return score
 
-# Search
-NODES = 0
-NODE_LIMIT = 50000  # Fixed node budget per move
-KILLERS = [[0, 0] for _ in range(64)]
-HISTORY = [[0]*32 for _ in range(32)]
-
-def make_move(board, move):
-    """Apply move to board. Returns (captured_pieces, promoted)."""
-    if len(move) == 3:  # quiet move [from, to, new_piece]
-        sq_from, sq_to, new_piece = move
-        piece = board[sq_from]
-        board[sq_from] = 0
-        board[sq_to] = new_piece
-        return [], piece != new_piece
-
-    # Capture sequence
-    captured = []
-    path = move
-    piece = board[path[0]]
-    is_king = piece & 2
-    for i in range(len(path) - 1):
-        sq_from, sq_to = path[i], path[i+1]
-        dr = (SQ_RANK[sq_to] - SQ_RANK[sq_from])
-        df = (SQ_FILE[sq_to] - SQ_FILE[sq_from])
-        mid_sq = (SQ_RANK[sq_from] + dr//2) * 4 + ((SQ_FILE[sq_from] + df//2) >> 1)
-        captured.append((mid_sq, board[mid_sq]))
-        board[mid_sq] = 0
-    board[path[0]] = 0
-    final_piece = piece
-    if not is_king and SQ_RANK[path[-1]] == CROWN_RANK[piece & 1]:
-        final_piece = piece | 2
-    board[path[-1]] = final_piece
-    return captured, piece != final_piece
-
-def undo_move(board, move, captured, promoted):
-    """Undo move on board."""
-    if len(move) == 3:
-        sq_from, sq_to, _ = move
-        piece = board[sq_to]
-        board[sq_to] = 0
-        board[sq_from] = piece & 1 if promoted else piece
-        return
-
-    piece = board[move[-1]]
-    board[move[-1]] = 0
-    board[move[0]] = piece & 1 if promoted else piece
-    for sq, pc in captured:
-        board[sq] = pc
-
-def order_moves(moves, board, side, depth):
-    """Order moves: captures by victims, promotions, killers, history."""
-    scored = []
-    for m in moves:
-        s = 0
-        if len(m) > 2:  # capture
-            # Count captured pieces
-            victims = 0
-            for i in range(len(m)-1):
-                dr = SQ_RANK[m[i+1]] - SQ_RANK[m[i]]
-                df = SQ_FILE[m[i+1]] - SQ_FILE[m[i]]
-                mid = (SQ_RANK[m[i]] + dr//2) * 4 + ((SQ_FILE[m[i]] + df//2) >> 1)
-                if board[mid]:
-                    victims += 1
-            s = 10000 + victims * 100
-            # Promotion bonus
-            piece = board[m[0]]
-            if not (piece & 2) and SQ_RANK[m[-1]] == CROWN_RANK[side]:
-                s += 500
-        else:  # quiet
-            s = 100
-            from_sq, to_sq = m[0], m[1]
-            # Killer moves
-            if depth < 64:
-                if m == KILLERS[depth][0]:
-                    s += 900
-                elif m == KILLERS[depth][1]:
-                    s += 800
-            # History
-            s += HISTORY[from_sq][to_sq]
-        scored.append((s, m))
-    scored.sort(reverse=True)
-    return [m for _, m in scored]
-
-def negamax(board, side, depth, alpha, beta):
-    global NODES
-    NODES += 1
-    if NODES >= NODE_LIMIT:
-        return evaluate(board, side)
-
-    moves = generate_moves(board, side)
+def negamax(board, side, depth, alpha, beta, nodes_searched):
+    """Negamax with alpha-beta. Returns (score, best_move, nodes)."""
+    nodes_searched[0] += 1
+    moves = gen_moves(board, side)
     if not moves:
-        return -100000  # No legal moves = loss
-
+        # No legal moves = loss
+        return -10000, None, nodes_searched[0]
     if depth == 0:
-        return evaluate(board, side)
+        return evaluate(board, side), None, nodes_searched[0]
 
-    moves = order_moves(moves, board, side, depth)
-    best = -100000
-
-    for m in moves:
-        captured, promoted = make_move(board, m)
-        score = -negamax(board, 3-side, depth-1, -beta, -alpha)
-        undo_move(board, m, captured, promoted)
-
-        if score > best:
-            best = score
-            if score > alpha:
-                alpha = score
-                if alpha >= beta:
-                    # Store killer
-                    if depth < 64 and len(m) > 2:
-                        if KILLERS[depth][0] != m:
-                            KILLERS[depth][1] = KILLERS[depth][0]
-                            KILLERS[depth][0] = m
-                    # Update history
-                    if len(m) == 3:
-                        HISTORY[m[0]][m[1]] += depth * depth
-                    break
-    return best
-
-def search_best_move(board, side):
-    """Iterative deepening search with fixed node budget."""
-    global NODES, KILLERS, HISTORY
-    NODES = 0
-    KILLERS = [[0, 0] for _ in range(64)]
-    HISTORY = [[0]*32 for _ in range(32)]
-
-    moves = generate_moves(board, side)
-    if not moves:
-        return None
-    if len(moves) == 1:
-        return moves[0]
-
-    best_move = moves[0]
     best_score = -100000
+    best_move = None
+    opp = 'w' if side == 'b' else 'b'
 
-    for depth in range(1, 64):
-        if NODES >= NODE_LIMIT:
-            break
-        alpha, beta = -100000, 100000
-        for m in order_moves(moves, board, side, depth):
-            captured, promoted = make_move(board, m)
-            score = -negamax(board, 3-side, depth-1, -beta, -alpha)
-            undo_move(board, m, captured, promoted)
+    # Move ordering: captures first, then promotions, then others
+    def move_key(m):
+        move_str, _, is_cap, caps = m
+        if is_cap:
+            return (-caps, 0)
+        # Check promotion
+        last_sq = SQ_IDX[move_str[-2:]]
+        if last_sq in (PROM_B if side == 'b' else PROM_W):
+            return (0, 0)
+        return (1, 0)
 
-            if score > best_score:
-                best_score = score
-                best_move = m
+    moves.sort(key=move_key)
+
+    for move_str, new_board, is_cap, caps in moves:
+        score, _, _ = negamax(new_board, opp, depth - 1, -beta, -alpha, nodes_searched)
+        score = -score
+        if score > best_score:
+            best_score = score
+            best_move = move_str
             if score > alpha:
                 alpha = score
                 if alpha >= beta:
                     break
+    return best_score, best_move, nodes_searched[0]
 
+def choose_move(board, side, max_depth=6, max_nodes=50000):
+    """Iterative deepening search."""
+    best_move = None
+    nodes = [0]
+    for depth in range(1, max_depth + 1):
+        nodes[0] = 0
+        score, move, n = negamax(board, side, depth, -100000, 100000, nodes)
+        if move:
+            best_move = move
+        if nodes[0] >= max_nodes:
+            break
     return best_move
 
-# Env communication
 def post(path, body):
     req = urllib.request.Request(
         ENV_URL + path,
@@ -393,22 +325,21 @@ def post(path, body):
     except urllib.error.HTTPError as e:
         sys.exit(f"{path}: HTTP {e.code} {e.read().decode(errors='replace')}")
 
-def choose_move(position_text, legal_moves):
-    """Select best move from legal moves using search."""
-    board, side, quiet = parse_position(position_text)
-    # Convert legal_moves to our format and search
-    best = search_best_move(board, side)
-    if best is None:
-        return legal_moves[0]  # fallback
-    return move_to_str(best)
-
-# Main loop
-while True:
-    g = post("/game", {})
-    if g["status"] == "done":
-        break
-    while g["status"] == "your_move":
-        move = choose_move(g["position"], g["legal_moves"])
+def main():
+    while True:
+        g = post("/game", {})
+        if g["status"] == "done":
+            break
+        board, side, _ = parse_pos(g["position"])
+        legal = g["legal_moves"]
+        # Use our search
+        move = choose_move(board, side, max_depth=6, max_nodes=30000)
+        # Fallback to legal move if search fails
+        if move not in legal:
+            move = legal[0]
         g = post("/move", {"game": g["game"], "move": move})
-    print(f"game {g['game']}: {g['outcome']} by {g['reason']}", file=sys.stderr)
-print(f"done: {g.get('wins')} won, {g.get('draws')} drawn, {g.get('losses')} lost", file=sys.stderr)
+        print(f"game {g['game']}: {g['outcome']} by {g['reason']}", file=sys.stderr)
+    print(f"done: {g.get('wins')} won, {g.get('draws')} drawn, {g.get('losses')} lost", file=sys.stderr)
+
+if __name__ == "__main__":
+    main()
