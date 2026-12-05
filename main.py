@@ -53,8 +53,9 @@ def g(b,s):
 def a(b,m,fp,fs,s):
  B=b[:]
  if len(m)==3 and isinstance(m[2],str):f,t,_=m;p=B[f];B[f]='.';B[t]=p
- else:f,t,_=m[0];p=B[f];B[f]='.'
- for _,l,j in m:B[j]='.';B[l]=p
+ else:
+  f,t,_=m[0];p=B[f];B[f]='.'
+  for _,l,j in m:B[j]='.';B[l]=p
  B[fs]=fp;return B,'w'if s=='b'else'b'
 def mk(m):
  if len(m)==1 and isinstance(m[0],tuple)and len(m[0])==3 and isinstance(m[0][2],str):return m[0][0],m[0][1]
