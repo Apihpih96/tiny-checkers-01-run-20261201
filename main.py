@@ -14,25 +14,22 @@ for i,(f,r)in enumerate(S):
   if 0<=jf<8 and 0<=jr<8 and not(jf+jr)%2:J[i][d]=I[f"{F[jf]}{jr+1}"]
 PB={i for i,(_,r)in enumerate(S)if r==7}
 PW={i for i,(_,r)in enumerate(S)if r==0}
-Z={I[s]:5 for s in"c3 d4 e5 f4 c5 d6 e3 f2".split()}
-H=100;K=300;V=[0]*32;W=[0]*32
-for i,(f,r)in enumerate(S):V[i]=r if r<4 else 7-r;W[i]=6-abs(f*2-7)-abs(r*2-7)
-N=0;B=50000
-def P(p):
- b,s,n=p.split();return list(b),s,int(n)
-def G(b,s):
+H=100;K=300;V=[0]*32;W=[0]*32;B=80000;N=0;KL=[[0]*2 for _ in range(20)];HI=[[0]*4 for _ in range(32)]
+for i,(f,r)in enumerate(S):a=r if r<4 else 7-r;V[i]=a;W[i]=6-abs(f*2-7)-abs(r*2-7)
+def P(p):b,s,n=p.split();return list(b),s,int(n)
+def G(b,s,d):
  m='b'if s=='b'else'w';Y=m.upper();o='w'if s=='b'else'b';O=o.upper();L=[];C=[]
  for i,p in enumerate(b):
   if p not in(m,Y):continue
-  k=p==Y;d=range(4)if k else(0,1)if s=='b'else(2,3)
-  for x in d:
+  k=p==Y;R=range(4)if k else(0,1)if s=='b'else(2,3)
+  for x in R:
    j=J[i][x]
    if j>=0 and b[j]=='.':
     t=T[i][x]
     if t>=0 and b[t]in(o,O):
      def f(q,P,c,B):
       z=0
-      for y in(range(4)if k else(0,1)if s=='b'else(2,3)):
+      for y in(R if k else(0,1)if s=='b'else(2,3)):
        u=J[q][y]
        if u>=0 and B[u]=='.':
         v=T[q][y]
@@ -44,35 +41,49 @@ def G(b,s):
        C.append(("".join(P),P2,c))
      B=b[:];B[i]='.';B[t]='.';B[j]=p;f(j,[A[i],A[j]],1,B)
  if C:C.sort(key=lambda x:(-x[2],x[0]));return[(x,y,o,0)for x,y,_ in C]
+ M=[]
  for i,p in enumerate(b):
   if p not in(m,Y):continue
-  k=p==Y;d=range(4)if k else(0,1)if s=='b'else(2,3)
-  for x in d:
+  k=p==Y;R=range(4)if k else(0,1)if s=='b'else(2,3)
+  for x in R:
    t=T[i][x]
    if t>=0 and b[t]=='.':
-    B=b[:];B[i]='.'
-    if(s=='b'and t in PB)or(s=='w'and t in PW):B[t]=Y
+    B=b[:];B[i]='.';pr=(s=='b'and t in PB)or(s=='w'and t in PW)
+    if pr:B[t]=Y
     else:B[t]=p
-    L.append((A[i]+A[t],B,o,1))
- return L
+    mv=A[i]+A[t];sc=HI[i][x]+(1000 if mv in KL[d]else 0)+(50 if pr else 0)
+    M.append((mv,B,o,1,sc))
+ M.sort(key=lambda x:-x[4])
+ return[(x,y,z,w)for x,y,z,w,_ in M]+[(x,y,z,w)for x,y,z,w in C]
 def E(b,s):
- m='b'if s=='b'else'w';Y=m.upper();o='w'if s=='b'else'b';O=o.upper();v=0
+ m='b'if s=='b'else'w';Y=m.upper();o='w'if s=='b'else'b';O=o.upper();v=0;bk=0
  for i,p in enumerate(b):
   if p=='.':continue
-  if p in(m,Y):x=K if p==Y else H;x+=V[i]*4;x+=Z.get(i,0);x+=W[i]*(p==Y);v+=x
-  else:x=K if p==O else H;x+=V[i]*4;x+=Z.get(i,0);x+=W[i]*(p==O);v-=x
- return v
-def S(b,s,d,a,B,n):
+  if p in(m,Y):
+   if p==Y:x=K+W[i]
+   else:x=H+V[i]*5+(i in PW)*20;bk+=i in PW
+   v+=x
+  else:
+   if p==O:x=K+W[i]
+   else:x=H+V[i]*5+(i in PB)*20;bk-=i in PB
+   v-=x
+ return v+bk*10
+def S(b,s,d,a,B,n,pt=0):
  global N
  N+=1
  if N>B or d==0 or n>=40:return E(b,s),0
- L=G(b,s)
+ L=G(b,s,d)
  if not L:return-10000-d,0
  bm=L[0][0]
- for mv,nb,ns,nn in L:
-  sc,_=S(nb,ns,d-1,-B,-a,nn);sc=-sc
+ for i,(mv,nb,ns,nn)in enumerate(L):
+  if i==0:sc,_=S(nb,ns,d-1,-B,-a,nn)
+  else:
+   sc,_=S(nb,ns,d-1,-a-1,-a,nn)
+   if sc>a:sc,_=S(nb,ns,d-1,-B,-a,nn)
+  sc=-sc
   if sc>a:a=sc;bm=mv
   if a>=B:break
+ if bm!=pt and pt:KL[d][1]=KL[d][0];KL[d][0]=bm
  return a,bm
 def C(b,s,n,L):
  global N
