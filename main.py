@@ -15,16 +15,16 @@ for i,(f,r)in enumerate(S):
 PB={i for i,(_,r)in enumerate(S)if r==7}
 PW={i for i,(_,r)in enumerate(S)if r==0}
 Z={I[s]:5 for s in"c3 d4 e5 f4 c5 d6 e3 f2".split()}
-M=100;K=300;V=[0]*32
+H=100;K=300;V=[0]*32
 for i,(_,r)in enumerate(S):V[i]=r if r<4 else 7-r
 N=0;B=12000
 def P(p):
  b,s,n=p.split();return list(b),s,int(n)
 def G(b,s):
- m='b'if s=='b'else'w';M=m.upper();o='w'if s=='b'else'b';O=o.upper();L=[];C=[]
+ m='b'if s=='b'else'w';Y=m.upper();o='w'if s=='b'else'b';O=o.upper();L=[];C=[]
  for i,p in enumerate(b):
-  if p not in(m,M):continue
-  k=p==M;d=range(4)if k else(0,1)if s=='b'else(2,3)
+  if p not in(m,Y):continue
+  k=p==Y;d=range(4)if k else(0,1)if s=='b'else(2,3)
   for x in d:
    j=J[i][x]
    if j>=0 and b[j]=='.':
@@ -40,27 +40,27 @@ def G(b,s):
          z=1;N=B[:];N[q]='.';N[v]='.';N[u]=p;f(u,P+[A[u]],c+1,N)
       if not z:
        P2=B[:]
-       if(s=='b'and q in PB)or(s=='w'and q in PW):P2[q]=M
+       if(s=='b'and q in PB)or(s=='w'and q in PW):P2[q]=Y
        C.append(("".join(P),P2,c))
      B=b[:];B[i]='.';B[t]='.';B[j]=p;f(j,[A[i],A[j]],1,B)
  if C:C.sort(key=lambda x:(-x[2],x[0]));return[(x,y,o,0)for x,y,_ in C]
  for i,p in enumerate(b):
-  if p not in(m,M):continue
-  k=p==M;d=range(4)if k else(0,1)if s=='b'else(2,3)
+  if p not in(m,Y):continue
+  k=p==Y;d=range(4)if k else(0,1)if s=='b'else(2,3)
   for x in d:
    t=T[i][x]
    if t>=0 and b[t]=='.':
     B=b[:];B[i]='.'
-    if(s=='b'and t in PB)or(s=='w'and t in PW):B[t]=M
+    if(s=='b'and t in PB)or(s=='w'and t in PW):B[t]=Y
     else:B[t]=p
     L.append((A[i]+A[t],B,o,1))
  return L
 def E(b,s):
- m='b'if s=='b'else'w';M=m.upper();o='w'if s=='b'else'b';O=o.upper();v=0
+ m='b'if s=='b'else'w';Y=m.upper();o='w'if s=='b'else'b';O=o.upper();v=0
  for i,p in enumerate(b):
   if p=='.':continue
-  if p in(m,M):x=K if p==M else M;x+=V[i]*4;x+=Z.get(i,0);v+=x
-  else:x=K if p==O else M;x+=V[i]*4;x+=Z.get(i,0);v-=x
+  if p in(m,Y):x=K if p==Y else H;x+=V[i]*4;x+=Z.get(i,0);v+=x
+  else:x=K if p==O else H;x+=V[i]*4;x+=Z.get(i,0);v-=x
  return v
 def S(b,s,d,a,B,n):
  global N
@@ -69,9 +69,9 @@ def S(b,s,d,a,B,n):
  L=G(b,s)
  if not L:return-10000-d,0
  bm=L[0][0]
- for M,nb,ns,nn in L:
+ for mv,nb,ns,nn in L:
   sc,_=S(nb,ns,d-1,-B,-a,nn);sc=-sc
-  if sc>a:a=sc;bm=M
+  if sc>a:a=sc;bm=mv
   if a>=B:break
  return a,bm
 def C(b,s,n,L):
