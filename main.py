@@ -3,8 +3,8 @@ U=os.environ.get("MAKEFUN_ENV_URL")or sys.exit()
 Z=int(os.environ.get("MAKEFUN_TRIAL_SEED","0"))
 def R():
  global Z;Z=(Z*1103515245+12345)&0x7fffffff;return Z
-F="abcdefgh";R8="12345678"
-def q(i):r=i//4;f=(i%4)*2+r%2;return F[f]+R8[r]
+F="abcdefgh";Y="12345678"
+def q(i):r=i//4;f=(i%4)*2+r%2;return F[f]+Y[r]
 def n(i,d):
  r=i//4;f=(i%4)*2+r%2
  dr=[-1,-1,1,1][d];df=[-1,1,-1,1][d]
@@ -117,4 +117,4 @@ while 1:
  while g["status"]=="your_move":
   b,p,_=P(g["position"]);m=C(b,p,g["legal_moves"]);g=H("/move",{"game":g["game"],"move":m})
  print(f"game {g['game']}: {g['outcome']} by {g['reason']}",file=sys.stderr)
-print(f"done: {g.get('wins')} won, {g.get('draws')} drawn, {g.get('losses')} lost",file=sys.stderr
+print(f"done: {g.get('wins')} won, {g.get('draws')} drawn, {g.get('losses')} lost",file=sys.stderr)
