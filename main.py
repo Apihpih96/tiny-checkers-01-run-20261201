@@ -14,7 +14,7 @@ for i,(f,r)in enumerate(S):
   if 0<=jf<8 and 0<=jr<8 and not(jf+jr)%2:J[i][d]=I[f"{F[jf]}{jr+1}"]
 PB={i for i,(_,r)in enumerate(S)if r==7}
 PW={i for i,(_,r)in enumerate(S)if r==0}
-H=100;K=300;V=[0]*32;W=[0]*32;NB=80000;N=0;KL=[["",""]for _ in range(20)];HI=[0]*32
+H=100;K=300;V=[0]*32;W=[0]*32;NB=40000;N=0;KL=[["",""]for _ in range(20)];HI=[0]*32
 for i,(f,r)in enumerate(S):a=r if r<4 else 7-r;V[i]=a;W[i]=6-abs(f*2-7)-abs(r*2-7)
 def P(p):b,s,n=p.split();return list(b),s,int(n)
 def G(b,s,d):
@@ -79,7 +79,7 @@ def S(b,s,d,a,be,n,pt=""):
   if i==0:sc,_=S(nb,ns,d-1,-be,-a,nn,mv)
   else:
    sc,_=S(nb,ns,d-1,-a-1,-a,nn,"")
-   if sc>a:sc,_=S(nb,ns,d-1,-be,-a,nn,"")
+   if sc>a:sc,_=S(nb,ns,d-1,-be,-a,nn,mv)
   sc=-sc
   if sc>a:a=sc;bm=mv
   if a>=be:
