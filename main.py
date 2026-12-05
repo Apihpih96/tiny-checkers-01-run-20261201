@@ -1,21 +1,21 @@
 import json,os,sys,urllib.request,urllib.error as E
 U=os.getenv("MAKEFUN_ENV_URL")or sys.exit()
 F="abcdefgh"
-S=[(c,r)for r in range(8)for c in range(8)if(r+c)%2]
-I={f"{f}{r+1}":i for i,(f,r)in enumerate(S)}
-A=[f"{f}{r+1}"for f,r in S]
+S=[(c,r)for r in range(8)for c in range(8)if not(r+c)%2]
+I={f"{F[f]}{r+1}":i for i,(f,r)in enumerate(S)}
+A=[f"{F[f]}{r+1}"for f,r in S]
 D=[(-1,1),(1,1),(-1,-1),(1,-1)]
 T=[[-1]*4 for _ in range(32)]
 J=[[-1]*4 for _ in range(32)]
 for i,(f,r)in enumerate(S):
  for d,(df,dr)in enumerate(D):
-  nf,nr=f+df,r+dr
-  if 0<=nf<8 and 0<=nr<8 and(nf+nr)%2:T[i][d]=I[f"{F[nf]}{nr+1}"];jf,jr=f+2*df,r+2*dr
-  if 0<=jf<8 and 0<=jr<8 and(jf+jr)%2:J[i][d]=I[f"{F[jf]}{jr+1}"]
+  nf,nr=f+df,r+dr;jf,jr=f+2*df,r+2*dr
+  if 0<=nf<8 and 0<=nr<8 and not(nf+nr)%2:T[i][d]=I[f"{F[nf]}{nr+1}"]
+  if 0<=jf<8 and 0<=jr<8 and not(jf+jr)%2:J[i][d]=I[f"{F[jf]}{jr+1}"]
 PB={i for i,(_,r)in enumerate(S)if r==7}
 PW={i for i,(_,r)in enumerate(S)if r==0}
 C={I[s]:5 for s in"c3 d4 e5 f4 c5 d6 e3 f2".split()}
-M=100;K=140;V=[0]*32
+M=100;K=300;V=[0]*32
 for i,(_,r)in enumerate(S):V[i]=r if r<4 else 7-r
 N=0;B=12000
 def P(p):
