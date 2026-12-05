@@ -1,25 +1,54 @@
-# Tiny Checkers Engine
+# Tiny engine starter: checkers
 
-A 4 KB checkers engine for the "Strongest checkers engine in 4 KB of Python" competition.
+A working entry to fork: `main.py` plays every game through the env and
+picks, among the legal moves, the capture that takes the most pieces,
+else a move that crowns a man. It is a template, not a contender.
+Replace its one-move choice with a real search.
 
-## Design
+## The lifecycle
 
-- **Search**: Negamax with alpha-beta pruning, iterative deepening up to depth 50 or 40,000 nodes per move
-- **Evaluation**: Material (man=100, king=150), piece-square tables (back-rank guard, advancement bonus, center control for kings), mobility
-- **Move generation**: Full English draughts rules (forced captures, multi-jumps, kings, crowning ends move)
-- **Determinism**: Fixed node budget, seeded RNG for tie-breaking (no clock-based decisions)
+1. `POST /game {}` serves the game in play (the first call starts it).
+2. While its `status` is `your_move`, send one of its `legal_moves` with
+   `POST /move {"game": n, "move": "c3d4"}`; the house answers with its
+   own move in the same answer.
+3. Once the game is `over`, `POST /game {}` again starts the next one.
+4. When `/game` answers `{"status": "done"}`, the trial is over: exit.
 
-## Files
+A position is 32 letters, one per dark square (a1 c1 e1 g1 b2 d2 ...
+h8), then the side to move and the plies since the last capture. A
+move is the squares its piece stands on in turn: `c3d4`, `a3c5e7`.
 
-- `main.py` - Engine entry point (≤4096 bytes)
-- `LICENSE` - MIT License
+## The size rule
 
-## Running locally
+- `main.py` is the whole engine: at most 4,096 bytes as committed,
+  Python 3.13, standard library only. It reads, imports or execs no other
+  file in the repository.
+- Every byte counts: comments, whitespace, docstrings.
+- Compression is allowed and counted. A `main.py` that unpacks and execs
+  a compressed payload (`lzma`, `zlib`) is fine; the payload and the
+  unpacker are both part of its 4,096 bytes.
+- The rest of the tree (this README, LICENSE) is at most 8,192 bytes in
+  all, and no file over 4,096. MIT, BSD, ISC and 0BSD licences fit.
+- Search to a fixed depth or node count, never a clock: a contender's
+  trials are replayed and must play the same moves.
 
-Requires the competition kit and Docker:
+## The clock
 
-```bash
-node cli/makefun.mjs grade-local --kit . --bot <repo> --driver docker
-```
+The env gives your engine 15 seconds of thinking a game, 360 for a
+trial of up to 24 games, kept on its side from serving a position to your
+move reaching it, and at most 10 seconds a move. Spend it as you like, but
+size the search by nodes or depth, never by `clock_left_ms`. Each game
+is against the house level your results so far point to; against the top
+levels you start a man or two men down (each game answer's `handicap`
+and `start_position` say which).
 
-Licence: MIT — see LICENSE.
+## Grade it locally
+
+You need Docker and the `makefun` CLI. Download the competition's dev
+kit, unpack it, and from inside it run:
+
+    makefun grade-local --kit . --bot <your repository> --driver docker
+
+It plays one practice trial against the house engines and prints the Elo
+the scorer gives it. Before you submit, `makefun check` runs the site's
+own pre-submit checks, size caps included.
