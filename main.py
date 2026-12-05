@@ -15,9 +15,9 @@ for i,(f,r)in enumerate(S):
 PB={i for i,(_,r)in enumerate(S)if r==7}
 PW={i for i,(_,r)in enumerate(S)if r==0}
 Z={I[s]:5 for s in"c3 d4 e5 f4 c5 d6 e3 f2".split()}
-H=100;K=300;V=[0]*32
-for i,(_,r)in enumerate(S):V[i]=r if r<4 else 7-r
-N=0;B=12000
+H=100;K=300;V=[0]*32;W=[0]*32
+for i,(f,r)in enumerate(S):V[i]=r if r<4 else 7-r;W[i]=6-abs(f*2-7)-abs(r*2-7)
+N=0;B=50000
 def P(p):
  b,s,n=p.split();return list(b),s,int(n)
 def G(b,s):
@@ -59,8 +59,8 @@ def E(b,s):
  m='b'if s=='b'else'w';Y=m.upper();o='w'if s=='b'else'b';O=o.upper();v=0
  for i,p in enumerate(b):
   if p=='.':continue
-  if p in(m,Y):x=K if p==Y else H;x+=V[i]*4;x+=Z.get(i,0);v+=x
-  else:x=K if p==O else H;x+=V[i]*4;x+=Z.get(i,0);v-=x
+  if p in(m,Y):x=K if p==Y else H;x+=V[i]*4;x+=Z.get(i,0);x+=W[i]*(p==Y);v+=x
+  else:x=K if p==O else H;x+=V[i]*4;x+=Z.get(i,0);x+=W[i]*(p==O);v-=x
  return v
 def S(b,s,d,a,B,n):
  global N
