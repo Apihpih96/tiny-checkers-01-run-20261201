@@ -14,7 +14,7 @@ for i,(f,r)in enumerate(S):
   if 0<=jf<8 and 0<=jr<8 and not(jf+jr)%2:J[i][d]=I[f"{F[jf]}{jr+1}"]
 PB={i for i,(_,r)in enumerate(S)if r==7}
 PW={i for i,(_,r)in enumerate(S)if r==0}
-C={I[s]:5 for s in"c3 d4 e5 f4 c5 d6 e3 f2".split()}
+Z={I[s]:5 for s in"c3 d4 e5 f4 c5 d6 e3 f2".split()}
 M=100;K=300;V=[0]*32
 for i,(_,r)in enumerate(S):V[i]=r if r<4 else 7-r
 N=0;B=12000
@@ -59,8 +59,8 @@ def E(b,s):
  m='b'if s=='b'else'w';M=m.upper();o='w'if s=='b'else'b';O=o.upper();v=0
  for i,p in enumerate(b):
   if p=='.':continue
-  if p in(m,M):x=K if p==M else M;x+=V[i]*4;x+=C.get(i,0);v+=x
-  else:x=K if p==O else M;x+=V[i]*4;x+=C.get(i,0);v-=x
+  if p in(m,M):x=K if p==M else M;x+=V[i]*4;x+=Z.get(i,0);v+=x
+  else:x=K if p==O else M;x+=V[i]*4;x+=Z.get(i,0);v-=x
  return v
 def S(b,s,d,a,B,n):
  global N
