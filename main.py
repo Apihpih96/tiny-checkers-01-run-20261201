@@ -5,6 +5,7 @@ def R():
  global Z;Z=(Z*1103515245+12345)&0x7fffffff;return Z
 F="abcdefgh";Y="12345678"
 def q(i):r=i//4;f=(i%4)*2+r%2;return F[f]+Y[r]
+I={q(i):i for i in range(32)}
 def n(i,d):
  r=i//4;f=(i%4)*2+r%2
  dr=[-1,-1,1,1][d];df=[-1,1,-1,1][d]
@@ -68,7 +69,7 @@ def E(b,p):
   elif v==O:s-=150+(5 if c else 0)
  s+=(sum(1for v in b if v in(m,k))-sum(1for v in b if v in(o,O)))*2
  return s
-N=0;L=40000
+N=0;L=5000
 def S(b,p,d,a,B):
  global N;N+=1
  if N>=L:return E(b,p),None
@@ -79,16 +80,13 @@ def S(b,p,d,a,B):
  for m in M:
   b2=b[:]
   pth=[m[i:i+2]for i in range(0,len(m),2)]
-  idx=[next(i for i in range(32)if q(i)==s)for s in pth]
+  idx=[I[s]for s in pth]
   pc=b2[idx[0]];b2[idx[0]]='.';K='B'if p=='b'else'W';opp='wW'if p=='b'else'bB'
   for j in range(1,len(idx)):
    if len(idx)>2:
     fr,to=idx[j-1],idx[j]
-    for mi in range(32):
-     fr_r,fr_f=fr//4,(fr%4)*2+fr//4%2;to_r,to_f=to//4,(to%4)*2+to//4%2;mi_r,mi_f=mi//4,(mi%4)*2+mi//4%2
-     if mi_r*2==fr_r+to_r and mi_f*2==fr_f+to_f:
-      if b2[mi]in opp:b2[mi]='.'
-      break
+    mi=(fr+to)//2
+    if b2[mi]in opp:b2[mi]='.'
    if j==len(idx)-1:
     tr=idx[j]//4
     if pc in'bw'and((p=='b'and tr==7)or(p=='w'and tr==0)):b2[idx[j]]=K
