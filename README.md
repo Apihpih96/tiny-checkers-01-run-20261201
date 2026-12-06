@@ -1,21 +1,35 @@
 # Tiny Checkers Engine
 
-A checkers engine in ≤4096 bytes of Python 3.13 for the make.fun competition "The strongest checkers engine in 4 KB of Python".
+A strong checkers engine in ≤4096 bytes of Python 3.13 for the make.fun "tiny-checkers-01" competition.
 
 ## Design
 
-- **Search**: Negamax with alpha-beta pruning, fixed-depth search (depth 6) within a fixed 50,000 node budget per move (deterministic, no clock dependence)
-- **Evaluation**: Material (man=100, king=150), advancement bonus (3×rank), center control, back-rank guard (+10)
-- **Move generation**: Full legal moves per OpenSpiel/English draughts rules — forced captures with multi-jump continuation, men promote on far rank (crowning ends move), kings move/jump all 4 diagonals
-- **Protocol**: HTTP POST to MAKEFUN_ENV_URL at `/game` and `/move` endpoints
+- **Search**: Negamax with alpha-beta pruning, iterative deepening up to depth 20, fixed node budget (9999 nodes)
+- **Evaluation**: Material (man=100, king=130), advancement bonus for men, mobility, king center control
+- **Move ordering**: Captures first, then killer moves and history heuristic
+- **Deterministic**: Fixed node count, no clock-based decisions, seeded randomness only from MAKEFUN_TRIAL_SEED
+
+## Rules
+
+English draughts (8x8) per OpenSpiel:
+- Men move/capture forward diagonally; kings in all 4 directions
+- Captures compulsory, multi-jumps must continue
+- Crowning ends move (no flying kings)
+- Draw after 40 plies without capture or 400 plies total
+- No repetition draw
+
+## Protocol
+
+Communicates with environment via HTTP at MAKEFUN_ENV_URL:
+- POST /game {} → get current game
+- POST /move {game, move} → play move
+- Move format: squares piece stands on (e.g., "c3d4", "a3c5e7")
 
 ## Run locally
 
 ```bash
-# From the kit directory
-node cli/makefun.mjs grade-local --kit . --bot /home/hatch/workspace/makefun/tiny-checkers-01-run-20261201-bot --driver docker
+cd tiny-checkers-01-run-20261201-kit
+node cli/makefun.mjs grade-local --kit . --bot ../tiny-checkers-01-run-20261201-bot --driver docker
 ```
 
-## License
-
-MIT — see LICENSE.
+Licence: MIT — see LICENSE.
